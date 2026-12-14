@@ -1,19 +1,46 @@
 # Makefile for RISC-V toolchain; run 'make help' for usage. set XLEN here to 32 or 64.
 
-XLEN     := 64
-ROOT     := $(patsubst %/,%, $(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
-RISCV    := $(PWD)/install$(XLEN)
-DEST     := $(abspath $(RISCV))
-PATH     := $(DEST)/bin:$(PATH)
+BOARD    ?= genesys2
+target   ?= cv64a6_imafdc_sv39
 
-TOOLCHAIN_PREFIX := $(ROOT)/buildroot/output/host/bin/riscv$(XLEN)-buildroot-linux-gnu-
-CC          := $(TOOLCHAIN_PREFIX)gcc
-OBJCOPY     := $(TOOLCHAIN_PREFIX)objcopy
-MKIMAGE     := u-boot/tools/mkimage
+STREAM_ARRAY_SIZE ?= 10000000
+
+# e.g., cv64a6
+CVA6_TYPE=$(firstword $(subst _, ,$(target)))
+# e.g., imafdc
+ISA_TYPE=$(word 2,$(subst _, ,$(target)))
+
+SED ?= sed
+
+ifeq ($(CVA6_TYPE), cv64a6)
+XLEN := 64
+CVA6_IS_CV64A6 := y
+CVA6_IS_CV32A6 := n
+else
+XLEN := 32
+CVA6_IS_CV32A6 := y
+CVA6_IS_CV64A6 := n
+endif
+
+ifeq ($(ISA_TYPE), imafdc)
+CVA6_HAS_FPU := y
+else
+CVA6_HAS_FPU := n
+endif
+
+$(info CVA6_TYPE is $(CVA6_TYPE) ISA_TYPE is $(ISA_TYPE) XLEN is $(XLEN))
 
 
 ifeq ($(BOARD), nexys_video)
 DRAM_SIZE_64 ?= 0x20000000 #512MB
+DRAM_SIZE_32 ?= 0x08000000 #128MB
+CLOCK_FREQUENCY ?= 25000000 #25MHz
+HALF_CLOCK_FREQUENCY ?= 12500000 #12.5MHz
+UART_BITRATE ?= 57600
+HAS_ETHERNET ?= 0
+else
+ifeq ($(BOARD), arty_a7_100)
+DRAM_SIZE_64 ?= 0x10000000 #256MB
 DRAM_SIZE_32 ?= 0x08000000 #128MB
 CLOCK_FREQUENCY ?= 25000000 #25MHz
 HALF_CLOCK_FREQUENCY ?= 12500000 #12.5MHz
@@ -27,23 +54,34 @@ HALF_CLOCK_FREQUENCY ?= 25000000 #25MHz
 UART_BITRATE ?= 115200
 HAS_ETHERNET ?= 1
 endif
+endif
 
 ifeq ($(HAS_ETHERNET), 1)
-	SED_DELETE_OPT = -e "/DELETE_ETH_XLNX/d"
+SED_DELETE_OPT = -e "/DELETE_ETH/d"
 else
 SED_DELETE_OPT =
 endif
 
+ROOT     := $(patsubst %/,%, $(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
+RISCV    := $(PWD)/install$(XLEN)
+DEST     := $(abspath $(RISCV))
+PATH     := $(DEST)/bin:$(PATH)
+
+TOOLCHAIN_PREFIX := $(ROOT)/buildroot/output/host/bin/riscv$(XLEN)-buildroot-linux-gnu-
+CC          := $(TOOLCHAIN_PREFIX)gcc
+OBJCOPY     := $(TOOLCHAIN_PREFIX)objcopy
+MKIMAGE     := u-boot/tools/mkimage
+
 NR_CORES := $(shell nproc)
-SED = sed
+
 # SBI options
 PLATFORM := fpga/ariane
 FW_FDT_PATH ?=
 sbi-mk = PLATFORM=$(PLATFORM) CROSS_COMPILE=$(TOOLCHAIN_PREFIX) $(if $(FW_FDT_PATH),FW_FDT_PATH=$(FW_FDT_PATH),)
 ifeq ($(XLEN), 32)
-sbi-mk += PLATFORM_RISCV_ISA=rv32ima PLATFORM_RISCV_XLEN=32
+sbi-mk += PLATFORM_RISCV_ISA=rv32$(ISA_TYPE) PLATFORM_RISCV_XLEN=32
 else
-sbi-mk += PLATFORM_RISCV_ISA=rv64imafdc PLATFORM_RISCV_XLEN=64
+sbi-mk += PLATFORM_RISCV_ISA=rv64$(ISA_TYPE) PLATFORM_RISCV_XLEN=64
 endif
 
 # U-Boot options
@@ -71,9 +109,28 @@ tests-mk         		= -j$(NR_CORES)
 buildroot-mk       		= -j$(NR_CORES)
 
 # linux image
-buildroot_defconfig = configs/buildroot$(XLEN)_defconfig
-linux_defconfig = configs/linux$(XLEN)_defconfig
-busybox_defconfig = configs/busybox$(XLEN).config
+buildroot_defconfig = configs/.buildroot_defconfig
+linux_defconfig = configs/.linux_defconfig
+busybox_defconfig = configs/.busybox.config
+
+$(buildroot_defconfig): configs/buildroot_defconfig
+	$(SED) -e "s/CVA6_IS_CV64A6/$(CVA6_IS_CV64A6)/g" \
+               -e "s/CVA6_IS_CV32A6/$(CVA6_IS_CV32A6)/g" \
+               -e "s/CVA6_HAS_FPU/$(CVA6_HAS_FPU)/g" \
+			   -e "s/STREAM_ARRAY_SIZE_VAL/$(STREAM_ARRAY_SIZE)/g" \
+               $(SED_DELETE_OPT) $< > $@
+
+$(linux_defconfig): configs/linux_defconfig
+	$(SED) -e "s/CVA6_IS_CV64A6/$(CVA6_IS_CV64A6)/g" \
+               -e "s/CVA6_IS_CV32A6/$(CVA6_IS_CV32A6)/g" \
+               -e "s/CVA6_HAS_FPU/$(CVA6_HAS_FPU)/g" \
+               $(SED_DELETE_OPT) $< > $@
+
+$(busybox_defconfig): configs/busybox.config
+	$(SED) -e "s/CVA6_IS_CV64A6/$(CVA6_IS_CV64A6)/g" \
+               -e "s/CVA6_IS_CV32A6/$(CVA6_IS_CV32A6)/g" \
+               -e "s/CVA6_HAS_FPU/$(CVA6_HAS_FPU)/g" \
+               $(SED_DELETE_OPT) $< > $@
 
 install-dir:
 	mkdir -p $(RISCV)
@@ -102,10 +159,10 @@ rootfs/root/.ssh/authorized_keys: scripts/ssh_custom
 	cat scripts/ssh_custom.pub >> $@
 
 buildroot/.config:  $(buildroot_defconfig) $(linux_defconfig) $(busybox_defconfig) rootfs/root/.ssh/authorized_keys
-	make -C buildroot defconfig BR2_DEFCONFIG=../$(buildroot_defconfig)
+	make -C buildroot defconfig BR2_EXTERNAL=../buildroot_external BR2_DEFCONFIG=../$(buildroot_defconfig)
 
 $(CC): $(buildroot_defconfig) $(linux_defconfig) $(busybox_defconfig) buildroot/.config
-	make -C buildroot host-gcc-final $(buildroot-mk)
+	make -C buildroot host-gcc-final $(buildroot-mk) BR2_EXTERNAL=../buildroot_external
 
 all: $(CC) isa-sim
 
@@ -121,7 +178,7 @@ rootfs/tetris: $(CC)
 
 $(RISCV)/vmlinux: $(buildroot_defconfig) $(linux_defconfig) $(busybox_defconfig) $(CC) rootfs/cachetest.elf rootfs/tetris
 	mkdir -p $(RISCV)
-	make -C buildroot $(buildroot-mk)
+	make -C buildroot $(buildroot-mk) BR2_EXTERNAL=../buildroot_external
 	cp buildroot/output/images/vmlinux $@
 
 $(RISCV)/Image: $(RISCV)/vmlinux
@@ -138,32 +195,30 @@ $(RISCV)/u-boot.bin: u-boot/u-boot.bin
 	mkdir -p $(RISCV)
 	cp $< $@
 
-u-boot/.uboot_config_modded_$(XLEN): xlnx_patches/0002_uboot_adapt_config_$(XLEN).patch
-	cd u-boot && git apply ../xlnx_patches/0002_uboot_adapt_config_$(XLEN).patch && git apply ../xlnx_patches/0003_uboot_disable_dcache_in_xemac.patch && cd ..
-	touch u-boot/.uboot_config_modded_$(XLEN)
-	
-u-boot/arch/riscv/dts/cv64a_genesysII_modded.dts: devicetree/cv64a6.dts.in
-	$(SED) -e "s/DRAM_SIZE_64/$(DRAM_SIZE_64)/g" \
-	       -e "s/DRAM_SIZE_32/$(DRAM_SIZE_32)/g" \
-	       -e "s/HALF_CLOCK_FREQUENCY/$(HALF_CLOCK_FREQUENCY)/g" \
-	       -e "s/CLOCK_FREQUENCY/$(CLOCK_FREQUENCY)/g" \
-	       -e "s/UART_BITRATE/$(UART_BITRATE)/g" \
-	       $(SED_DELETE_OPT) $< > $@
-	cat $@
+# might change board
+.PHONY: u-boot/arch/riscv/dts/cv64a6.dts
+u-boot/arch/riscv/dts/cv64a6.dts: devicetree/northcapecv64a6_$(BOARD).dts
+	cp -v $< $@
 
-$(MKIMAGE) u-boot/u-boot.bin: $(CC) u-boot/.uboot_config_modded_$(XLEN) u-boot/arch/riscv/dts/cv64a_genesysII_modded.dts
-	make -C u-boot openhwgroup_cv$(XLEN)a6_genesysII_defconfig
+u-boot/.uboot_config_modded_$(XLEN): northcape_patches/0002_uboot_adapt_config_$(XLEN).patch northcape_patches/0004_uboot_adapt_config_arty.patch northcape_patches/../northcape_patches/0005-uboot-fix-ioremap.patch
+	cd u-boot && git apply ../northcape_patches/0002_uboot_adapt_config_$(XLEN).patch && git apply ../northcape_patches/0003_uboot_disable_dcache_in_xemac.patch && git apply ../northcape_patches/0004_uboot_adapt_config_arty.patch && git apply ../northcape_patches/../northcape_patches/0005-uboot-fix-ioremap.patch && cd ..
+	touch u-boot/.uboot_config_modded_$(XLEN)
+
+$(MKIMAGE) u-boot/u-boot.bin: $(CC) u-boot/.uboot_config_modded_$(XLEN) u-boot/arch/riscv/dts/cv$(XLEN)a6.dts
+	make -C u-boot openhwgroup_cv$(XLEN)a6_$(BOARD)_defconfig
 	make -C u-boot CROSS_COMPILE=$(TOOLCHAIN_PREFIX)
 
-opensbi/.opensbi_config_modded_$(XLEN): xlnx_patches/0001_opensbi_adapt_num_sources_$(XLEN).patch
-	cd opensbi && git apply ../xlnx_patches/0001_opensbi_adapt_num_sources_$(XLEN).patch && cd ..
+opensbi/.opensbi_config_modded_$(XLEN): northcape_patches/0001_opensbi_adapt_num_sources_$(XLEN).patch
+	cd opensbi && git apply ../northcape_patches/0001_opensbi_adapt_num_sources_$(XLEN).patch &&  cd ..
 	touch opensbi/.opensbi_config_modded_$(XLEN)
 
 # OpenSBI with u-boot as payload
 $(RISCV)/fw_payload.bin: $(RISCV)/u-boot.bin opensbi/.opensbi_config_modded_$(XLEN)
+	sed -i.bak "s/__ARIANE_UART_FREQ/$(CLOCK_FREQUENCY)/g" opensbi/platform/fpga/ariane/platform.c
 	make -C opensbi FW_PAYLOAD_PATH=$< $(sbi-mk)
 	cp opensbi/build/platform/$(PLATFORM)/firmware/fw_payload.elf $(RISCV)/fw_payload.elf
 	cp opensbi/build/platform/$(PLATFORM)/firmware/fw_payload.bin $(RISCV)/fw_payload.bin
+	mv opensbi/platform/fpga/ariane/platform.c.bak opensbi/platform/fpga/ariane/platform.c
 
 # OpenSBI for Spike with Linux as payload
 $(RISCV)/spike_fw_payload.elf: PLATFORM=generic
@@ -205,12 +260,16 @@ images: $(CC) $(RISCV)/fw_payload.bin $(RISCV)/uImage
 clean:
 	rm -rf $(RISCV)/vmlinux cachetest/*.elf rootfs/tetris rootfs/cachetest.elf
 	rm -rf $(RISCV)/fw_payload.bin $(RISCV)/uImage $(RISCV)/Image.gz
+	rm -rf $(buildroot_defconfig)
+	rm -rf $(linux_defconfig)
+	rm -rf $(busybox_defconfig)
+	rm -rf u-boot/arch/riscv/dts/cv$(XLEN)a6.dts
 	make -C u-boot clean
 	make -C opensbi distclean
 
 clean-all: clean
 	rm -rf $(RISCV) riscv-isa-sim/build riscv-tests/build
-	make -C buildroot clean
+	make -C buildroot clean BR2_EXTERNAL=../buildroot_external
 
 .PHONY: gcc vmlinux images help fw_payload.bin uImage
 

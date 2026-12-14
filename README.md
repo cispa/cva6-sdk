@@ -30,6 +30,17 @@ $ git submodule update --init --recursive
 $ make images
 ```
 
+
+## Target Selection
+
+The default target is the Genesys2 board running the `cv64a6_imafdc` configuration.
+The target can be changed using the `BOARD`, `XLEN` and `target` environment variables, akin to the [cva6 FPGA build](https://github.com/openhwgroup/cva6).
+Supported configurations are:
+- `BOARD`: `genesys2`, `arty_a7_100`
+- `target`: `cv64a6_imafdc_sv39`, `cv64a6_imac_sv39`, `cv32a6_imac_sv0`, `cv32a6_imac_sv32`, `cv32a6_imafc_sv32`, `cv32a6_ima_sv32_fpga`
+- `XLEN`: `32`, `64`
+
+
 ## Environment Variables
 
 If you want to cross compile other projects for this target you can add `buildroot/output/host/bin/` to your path in order to later make use of the installed tools after compiling them with :
@@ -126,11 +137,12 @@ $ cd ..
 $ sudo docker run -it -v `pwd`:/repo -w /repo -u $(id -u ${USER}):$(id -g ${USER}) ghcr.io/pulp-platform/ariane-sdk
 ```
 
-# Ethernet Notes
+# Boot Notes
 The u-boot image is configured to do a TFTP boot by default. Use the `scripts/start-tftp.sh` script to run dnsmasq in TFTP mode accordingly. The script requires envsubst and dnsmasq.
 The IP address and interface default to 10.10.10.1/24 and ens19, respectively.
 
 In order to boot from SD instead, run the following command in u-boot:
 ```sh
-    mmc info; fatload mmc 0:2 90000000 uImage; setenv fdt_high xffffffffffffffff; bootm 90000000 - $(fdtcontroladdr)
+    mmc info; fatload mmc 0:2 90000000 uImage; setenv fdt_high xffffffffffffffff; bootm 90000000 - $(fdtcontroladdr) # for larger Genesys2 board
+    mmc info; fatload mmc 0:2 8a000000 uImage; setenv fdt_high xffffffffffffffff; bootm 8a000000 - $(fdtcontroladdr) # for smaller ARTY A7 board
 ```
