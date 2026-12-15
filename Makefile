@@ -113,7 +113,11 @@ buildroot_defconfig = configs/.buildroot_defconfig
 linux_defconfig = configs/.linux_defconfig
 busybox_defconfig = configs/.busybox.config
 
-$(buildroot_defconfig): configs/buildroot_defconfig
+buildroot/.buildroot_patched:
+	cd buildroot && git apply ../northcape_patches/0008-buildroot-fix-glib2.patch
+	touch .buildroot_patched
+
+$(buildroot_defconfig): configs/buildroot_defconfig buildroot/.buildroot_patched
 	$(SED) -e "s/CVA6_IS_CV64A6/$(CVA6_IS_CV64A6)/g" \
                -e "s/CVA6_IS_CV32A6/$(CVA6_IS_CV32A6)/g" \
                -e "s/CVA6_HAS_FPU/$(CVA6_HAS_FPU)/g" \
@@ -200,9 +204,15 @@ $(RISCV)/u-boot.bin: u-boot/u-boot.bin
 u-boot/arch/riscv/dts/cv64a6.dts: devicetree/northcapecv64a6_$(target)_$(BOARD).dts
 	cp -v $< $@
 
+
+.PHONY: install64/board.dtb
+$(RISCV)/board.dtb: devicetree/northcapecv64a6_$(target)_$(BOARD).dts
+	dtc -I dts -O dtb -o $@ $<
+
 u-boot/.uboot_config_modded_$(XLEN): northcape_patches/0002_uboot_adapt_config_$(XLEN).patch northcape_patches/0004_uboot_adapt_config_arty.patch northcape_patches/../northcape_patches/0005-uboot-fix-ioremap.patch
 	cd u-boot && git apply ../northcape_patches/0002_uboot_adapt_config_$(XLEN).patch && git apply ../northcape_patches/0003_uboot_disable_dcache_in_xemac.patch && git apply ../northcape_patches/0004_uboot_adapt_config_arty.patch && git apply ../northcape_patches/../northcape_patches/0005-uboot-fix-ioremap.patch && cd ..
 	touch u-boot/.uboot_config_modded_$(XLEN)
+
 
 $(MKIMAGE) u-boot/u-boot.bin: $(CC) u-boot/.uboot_config_modded_$(XLEN) u-boot/arch/riscv/dts/cv$(XLEN)a6.dts
 	make -C u-boot openhwgroup_cv$(XLEN)a6_$(BOARD)_defconfig
@@ -243,6 +253,7 @@ flash-sdcard: format-sd
 	mkfs.vfat -F 32 $(SDDEVICE_PART2)
 	mount $(SDDEVICE_PART2) $(SDDEVICE_MOUNTPOINT)
 	cp -v $(RISCV)/uImage $(SDDEVICE_MOUNTPOINT)
+	cp -v $(RISCV)/board.dtb $(SDDEVICE_MOUNTPOINT)
 	umount $(SDDEVICE_MOUNTPOINT)
 
 format-sd: $(SDDEVICE)
@@ -255,11 +266,12 @@ fw_payload.bin: $(RISCV)/fw_payload.bin
 uImage: $(RISCV)/uImage
 spike_payload: $(RISCV)/spike_fw_payload.elf
 
-images: $(CC) $(RISCV)/fw_payload.bin $(RISCV)/uImage
+images: $(CC) $(RISCV)/fw_payload.bin $(RISCV)/board.dtb $(RISCV)/uImage
 
 clean:
 	rm -rf $(RISCV)/vmlinux cachetest/*.elf rootfs/tetris rootfs/cachetest.elf
 	rm -rf $(RISCV)/fw_payload.bin $(RISCV)/uImage $(RISCV)/Image.gz
+	rm -rf $(RISCV)/board.dtb
 	rm -rf $(buildroot_defconfig)
 	rm -rf $(linux_defconfig)
 	rm -rf $(busybox_defconfig)

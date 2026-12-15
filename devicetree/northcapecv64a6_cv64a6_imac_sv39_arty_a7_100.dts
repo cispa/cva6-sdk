@@ -123,6 +123,27 @@
         disable-wp;
       };
     };
+    xps-spi@42000000 {
+      compatible = "xlnx,axi-quad-spi-3.2", "xlnx,xps-spi-2.00.a";
+      interrupt-parent = <&PLIC0>;
+      interrupts = <10 4>;
+      reg = <0x0 0x42000000 0x0 0x10000>;
+      fifo-size = <256>;
+      xlnx,family = "kintex7";
+      xlnx,fifo-exist = <0x1>;
+      xlnx,num-ss-bits = <0x1>;
+      xlnx,num-transfer-bits = <0x8>;
+      xlnx,sck-ratio = <0x4>;
+      status = "okay";
+      
+      tpm@0 {
+        compatible = "infineon,slb9670";
+        reg = <0>;                      /* SPI chip-select index */
+        spi-max-frequency = <10000000>;
+        status = "okay";
+      };
+
+    };
 
     axi_ethernet_eth: ethernet@40E00000 {
       compatible = "xlnx,xps-ethernetlite-3.00.a", "xlnx,xps-ethernetlite-1.00.a";

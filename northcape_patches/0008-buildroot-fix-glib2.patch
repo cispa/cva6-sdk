@@ -1,0 +1,109 @@
+diff --git a/package/libglib2/0002-remove-cpp-requirement.patch b/package/libglib2/0002-remove-cpp-requirement.patch
+index 9393bd258a..2f95228932 100644
+--- a/package/libglib2/0002-remove-cpp-requirement.patch
++++ b/package/libglib2/0002-remove-cpp-requirement.patch
+@@ -35,7 +35,7 @@ index 4bbf4c2..ac59f4e 100644
+ @@ -1,4 +1,4 @@
+ -project('glib', 'c', 'cpp',
+ +project('glib', 'c',
+-   version : '2.68.2',
++   version : '2.70.0',
+    # NOTE: We keep this pinned at 0.49 because that's what Debian 10 ships
+    meson_version : '>= 0.49.2',
+ @@ -10,7 +10,6 @@ project('glib', 'c', 'cpp',
+diff --git a/package/libglib2/0004-meson.build-add-girdir-to-gio-2.0.pc-and-glib-2.0.pc.patch b/package/libglib2/0004-meson.build-add-girdir-to-gio-2.0.pc-and-glib-2.0.pc.patch
+new file mode 100644
+index 0000000000..a29587bd31
+--- /dev/null
++++ b/package/libglib2/0004-meson.build-add-girdir-to-gio-2.0.pc-and-glib-2.0.pc.patch
+@@ -0,0 +1,48 @@
++From ff3db531608eb0f9de8a88c1bc34fe0f1d93121c Mon Sep 17 00:00:00 2001
++From: Fabrice Fontaine <fontaine.fabrice@gmail.com>
++Date: Fri, 12 Nov 2021 18:01:05 +0100
++Subject: [PATCH] meson.build: add girdir to gio-2.0.pc and glib-2.0.pc
++
++Add girdir to gio-2.0.pc and glib-2.0.pc to fix the following build
++failure with atk or libnice:
++
++/home/giuliobenetti/autobuild/run/instance-1/output-1/host/riscv32-buildroot-linux-gnu/sysroot/usr/bin/g-ir-compiler atk/Atk-1.0.gir --output atk/Atk-1.0.typelib --includedir=/usr/share/gir-1.0
++Could not find GIR file 'GObject-2.0.gir'; check XDG_DATA_DIRS or use --includedir
++
++Fixes:
++ - http://autobuild.buildroot.org/results/2716929db638977e6bf665352a08bd580e1dd0ae
++ - http://autobuild.buildroot.org/results/3088ef32b03e0bb984291b1227b187f1ff816eb7
++
++Signed-off-by: Fabrice Fontaine <fontaine.fabrice@gmail.com>
++---
++ gio/meson.build  | 1 +
++ glib/meson.build | 1 +
++ 2 files changed, 2 insertions(+)
++
++diff --git a/gio/meson.build b/gio/meson.build
++index 29473d26b..112d4ada9 100644
++--- a/gio/meson.build
+++++ b/gio/meson.build
++@@ -831,6 +831,7 @@ pkg.generate(libgio,
++   variables : ['datadir=' + join_paths('${prefix}', get_option('datadir')),
++                'schemasdir=' + join_paths('${datadir}', schemas_subdir),
++                'bindir=' + join_paths('${prefix}', get_option('bindir')),
+++               'girdir=' + join_paths('${libdir}', '../share/gir-1.0'),
++                'giomoduledir=' + pkgconfig_giomodulesdir,
++                'gio=' + join_paths('${bindir}', 'gio'),
++                'gio_querymodules=' + join_paths('${bindir}', 'gio-querymodules'),
++diff --git a/glib/meson.build b/glib/meson.build
++index f78f32969..6c5486699 100644
++--- a/glib/meson.build
+++++ b/glib/meson.build
++@@ -377,6 +377,7 @@ pkg.generate(libglib,
++   subdirs : ['glib-2.0'],
++   extra_cflags : ['-I${libdir}/glib-2.0/include'] + win32_cflags,
++   variables : ['bindir=' + join_paths('${prefix}', get_option('bindir')),
+++               'girdir=' + join_paths('${libdir}', '../share/gir-1.0'),
++                'glib_genmarshal=' + join_paths('${bindir}', 'glib-genmarshal'),
++                'gobject_query=' + join_paths('${bindir}', 'gobject-query'),
++                'glib_mkenums=' + join_paths('${bindir}', 'glib-mkenums')],
++-- 
++2.33.0
++
+diff --git a/package/libglib2/libglib2.hash b/package/libglib2/libglib2.hash
+index 15e0085f78..580be3e08e 100644
+--- a/package/libglib2/libglib2.hash
++++ b/package/libglib2/libglib2.hash
+@@ -1,4 +1,4 @@
+-# https://download.gnome.org/sources/glib/2.68/glib-2.68.2.sha256sum
+-sha256  ecc7798a9cc034eabdfd7f246e6dd461cdbf1175fcc2e9867cc7da7b7309e0fb  glib-2.68.2.tar.xz
++# https://download.gnome.org/sources/glib/2.70/glib-2.70.0.sha256sum
++sha256  200d7df811c5ba634afbf109f14bb40ba7fde670e89389885da14e27c0840742  glib-2.70.0.tar.xz
+ # License files, locally calculated
+ sha256  dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551  COPYING
+diff --git a/package/libglib2/libglib2.mk b/package/libglib2/libglib2.mk
+index 4f13622e36..d3cba1a8bb 100644
+--- a/package/libglib2/libglib2.mk
++++ b/package/libglib2/libglib2.mk
+@@ -4,8 +4,8 @@
+ #
+ ################################################################################
+ 
+-LIBGLIB2_VERSION_MAJOR = 2.68
+-LIBGLIB2_VERSION = $(LIBGLIB2_VERSION_MAJOR).2
++LIBGLIB2_VERSION_MAJOR = 2.70
++LIBGLIB2_VERSION = $(LIBGLIB2_VERSION_MAJOR).0
+ LIBGLIB2_SOURCE = glib-$(LIBGLIB2_VERSION).tar.xz
+ LIBGLIB2_SITE = http://ftp.gnome.org/pub/gnome/sources/glib/$(LIBGLIB2_VERSION_MAJOR)
+ LIBGLIB2_LICENSE = LGPL-2.1+
+@@ -30,7 +30,6 @@ HOST_LIBGLIB2_CONF_OPTS = \
+ 	-Dselinux=disabled \
+ 	-Dsystemtap=false \
+ 	-Dxattr=false \
+-	-Dinternal_pcre=false \
+ 	-Dtests=false \
+ 	-Doss_fuzz=disabled
+ 
+@@ -52,7 +51,6 @@ HOST_LIBGLIB2_DEPENDENCIES = \
+ # bogus installation path once combined with $(DESTDIR).
+ LIBGLIB2_CONF_OPTS = \
+ 	-Dglib_debug=disabled \
+-	-Dinternal_pcre=false \
+ 	-Dlibelf=disabled \
+ 	-Dgio_module_dir=/usr/lib/gio/modules \
+ 	-Dtests=false \
