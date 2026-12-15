@@ -197,7 +197,7 @@ $(RISCV)/u-boot.bin: u-boot/u-boot.bin
 
 # might change board
 .PHONY: u-boot/arch/riscv/dts/cv64a6.dts
-u-boot/arch/riscv/dts/cv64a6.dts: devicetree/northcapecv64a6_$(BOARD).dts
+u-boot/arch/riscv/dts/cv64a6.dts: devicetree/northcapecv64a6_$(target)_$(BOARD).dts
 	cp -v $< $@
 
 u-boot/.uboot_config_modded_$(XLEN): northcape_patches/0002_uboot_adapt_config_$(XLEN).patch northcape_patches/0004_uboot_adapt_config_arty.patch northcape_patches/../northcape_patches/0005-uboot-fix-ioremap.patch
